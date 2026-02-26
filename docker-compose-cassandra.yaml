@@ -1,0 +1,79 @@
+name: cassandra-cluster
+
+#networks:
+#  cassandraCluster:
+
+services:
+  cassandra10:
+    image: cassandra:latest
+    container_name: cassandra1
+    hostname: cassandra1
+#    networks:
+#      - cassandraCluster
+    ports:
+      - "9042:9042"
+      - "7000:7000"
+
+    environment: &environment
+#      CASSANDRA_SEEDS: "cassandra10,cassandra20"
+      CASSANDRA_CLUSTER_NAME: MyTestCluster
+      CASSANDRA_DC: DC1
+      CASSANDRA_START_RPC: true
+      CASSANDRA_RPC_ADDRESS: 0.0.0.0
+      CASSANDRA_LISTEN_ADDRESS: auto
+#      CASSANDRA_RACK: RACK1
+      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+      CASSANDRA_NUM_TOKENS: 128
+      JVM_EXTRA_OPTS: "-Xms256M -Xmx512M"
+    healthcheck:
+      test: [ "CMD-SHELL", "nodetool status" ]
+      interval: 2m
+      start_period: 2m
+      timeout: 10s
+      retries: 3
+
+#  cassandra20:
+#    image: cassandra:latest
+#    container_name: cassandra2
+#    hostname: cassandra2
+#    networks:
+#      - cassandraCluster
+#    ports:
+#      - "9043:9042"
+#    environment:
+#      CASSANDRA_CLUSTER_NAME: MyTestCluster
+#      CASSANDRA_DC: DC1
+#      CASSANDRA_START_RPC: true
+#      CASSANDRA_RPC_ADDRESS: 0.0.0.0
+#      CASSANDRA_LISTEN_ADDRESS: auto
+##      CASSANDRA_RACK: RACK1
+#      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+#      CASSANDRA_NUM_TOKENS: 128
+#      JVM_EXTRA_OPTS: "-Xms256M -Xmx512M"
+#      CASSANDRA_SEEDS: cassandra1
+#    depends_on:
+#      cassandra10:
+#        condition: service_started
+
+#  cassandra30:
+#    image: cassandra:latest
+#    container_name: cassandra3
+#    hostname: cassandra3
+#    networks:
+#      - cassandraCluster
+#    ports:
+#      - "9044:9042"
+#    environment:
+#      CASSANDRA_CLUSTER_NAME: MyTestCluster
+#      CASSANDRA_DC: DC1
+#      CASSANDRA_START_RPC: true
+#      CASSANDRA_RPC_ADDRESS: 0.0.0.0
+#      CASSANDRA_LISTEN_ADDRESS: auto
+##      CASSANDRA_RACK: RACK1
+#      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+#      CASSANDRA_NUM_TOKENS: 128
+#      JVM_EXTRA_OPTS: "-Xms256M -Xmx512M"
+#      CASSANDRA_SEEDS: cassandra1
+#    depends_on:
+#      cassandra20:
+#        condition: service_started

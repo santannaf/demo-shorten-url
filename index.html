@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Encurtador</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 820px;
+            margin: 40px auto;
+            padding: 0 16px;
+        }
+
+        .card {
+            border: 1px solid #ddd;
+            border-radius: 12px;
+            padding: 16px;
+        }
+
+        label {
+            display: block;
+            margin: 0 0 8px;
+            color: #333;
+        }
+
+        input {
+            width: 100%;
+            padding: 10px;
+            border-radius: 10px;
+            border: 1px solid #ccc;
+        }
+
+        .row {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 12px;
+        }
+
+        button {
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid #ccc;
+            cursor: pointer;
+            background: #f7f7f7;
+        }
+
+        button:disabled {
+            opacity: .55;
+            cursor: not-allowed;
+        }
+
+        .ok {
+            border-color: #0a7;
+        }
+
+        .danger {
+            border-color: #c33;
+        }
+
+        .out {
+            margin-top: 14px;
+            padding: 12px;
+            background: #fafafa;
+            border: 1px solid #eee;
+            border-radius: 10px;
+            white-space: pre-wrap;
+        }
+
+        .mono {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        }
+
+        a {
+            color: #0645ad;
+        }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h2>Encurtador de URL</h2>
+
+    <label for="urlInput">URL</label>
+    <input id="urlInput" type="url" placeholder="https://exemplo.com/minha-url" autocomplete="off"/>
+
+    <div class="row">
+        <button id="btnShorten" class="ok">Encurtar</button>
+        <button id="btnRedirect" disabled>Abrir redirect (302)</button>
+        <button id="btnCopy" disabled>Copiar link curto</button>
+        <button id="btnClear" class="danger">Limpar</button>
+    </div>
+
+    <div class="out mono" id="out">Pronto.</div>
+</div>
+
+<script>
+    // ============
+    // CONFIG
+    // ============
+    const SHORTEN_ENDPOINT = "http://localhost:8080/api/v1/shorten";
+    const REDIRECT_BASE_PATH = "/"; // ficará: /{hash}
+
+    // Ajuste se seu backend retorna "shortcode" ao invés de "hash"
+    const HASH_FIELDS = ["hash", "shortcode", "code"];
+
+    const el = (id) => document.getElementById(id);
+
+    const ui = {
+        urlInput: el("urlInput"),
+        btnShorten: el("btnShorten"),
+        btnRedirect: el("btnRedirect"),
+        btnCopy: el("btnCopy"),
+        btnClear: el("btnClear"),
+        out: el("out")
+    };
+
+    let lastHash = null;
+
+    function normalizeUrl(v) {
+        const s = (v || "").trim();
+        if (!s) return "";
+        if (!/^https?:\/\//i.test(s)) return "https://" + s;
+        return s;
+    }
+
+    function findHash(json) {
+        for (const k of HASH_FIELDS) {
+            if (json && Object.prototype.hasOwnProperty.call(json, k) && json[k]) return json[k];
+        }
+        return null;
+    }
+
+    function redirectUrl(hash) {
+        return `${REDIRECT_BASE_PATH}/${encodeURIComponent(hash)}`;
+    }
+
+    async function shorten() {
+        ui.btnShorten.disabled = true;
+        ui.btnRedirect.disabled = true;
+        ui.btnCopy.disabled = true;
+        lastHash = null;
+
+        const url = normalizeUrl(ui.urlInput.value);
+        if (!url) {
+            ui.out.textContent = "Informe uma URL válida.";
+            ui.btnShorten.disabled = false;
+            return;
+        }
+
+        console.log("Encurtando:", url);
+
+        ui.out.textContent = `POST ${SHORTEN_ENDPOINT}\nBody: {"url":"${url}"}`;
+
+        try {
+            const res = await fetch(SHORTEN_ENDPOINT, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json"
+                },
+                body: JSON.stringify({url})
+            });
+
+            const raw = await res.text();
+            let json = {};
+            try {
+                json = raw ? JSON.parse(raw) : {};
+            } catch {
+                json = {};
+            }
+
+            if (res.status !== 201) {
+                ui.out.textContent = `Erro ao encurtar.\nHTTP ${res.status}\nResposta:\n${raw || "(vazio)"}`;
+                return;
+            }
+
+            const hash = findHash(json);
+            if (!hash) {
+                ui.out.textContent = `Recebi 201, mas não encontrei "hash/shortcode" no JSON.\nResposta:\n${raw || "(vazio)"}`;
+                return;
+            }
+
+            lastHash = hash;
+
+            ui.out.textContent =
+                `Sucesso (201).\nHash: ${hash}\nRedirect: ${redirectUrl(hash)}\n\n` +
+                `Clique em "Abrir redirect (302)" para navegar e o browser seguirá o 302.`;
+
+            ui.btnRedirect.disabled = false;
+            ui.btnCopy.disabled = false;
+
+        } catch (e) {
+            ui.out.textContent = `Falha inesperada:\n${String(e)}`;
+        } finally {
+            ui.btnShorten.disabled = false;
+        }
+    }
+
+    function doRedirect() {
+        if (!lastHash) return;
+        window.location.assign(redirectUrl(lastHash));
+    }
+
+    async function copyLink() {
+        if (!lastHash) return;
+        const link = redirectUrl(lastHash);
+
+        try {
+            await navigator.clipboard.writeText(link);
+            ui.out.textContent = `Copiado:\n${link}`;
+        } catch {
+            // fallback
+            const tmp = document.createElement("input");
+            tmp.value = link;
+            document.body.appendChild(tmp);
+            tmp.select();
+            document.execCommand("copy");
+            tmp.remove();
+            ui.out.textContent = `Copiado (fallback):\n${link}`;
+        }
+    }
+
+    function clearAll() {
+        lastHash = null;
+        ui.urlInput.value = "";
+        ui.btnRedirect.disabled = true;
+        ui.btnCopy.disabled = true;
+        ui.out.textContent = "Pronto.";
+        ui.urlInput.focus();
+    }
+
+    ui.btnShorten.addEventListener("click", shorten);
+    ui.btnRedirect.addEventListener("click", doRedirect);
+    ui.btnCopy.addEventListener("click", copyLink);
+    ui.btnClear.addEventListener("click", clearAll);
+
+    ui.urlInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") shorten();
+    });
+</script>
+</body>
+</html>
